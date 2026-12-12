@@ -7,15 +7,17 @@
     "dev": "concurrently \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "tsx server/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
     "canvas-confetti": "^1.9.4",
     "express": "^5.3.0",
+    "ioredis": "^6.1.1",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -83,7 +83,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-bold text-white">Commander Profile</h2>
             <span
-              title={connectionError ? 'Cannot reach the Socket.IO game server. Check that it is running and that VITE_SERVER_URL points to it.' : undefined}
+              title={connectionError ? 'Cannot reach the Socket.IO game server. Check the server logs. On Vercel, connect Upstash Redis and redeploy.' : undefined}
               className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
                 connected
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
@@ -103,7 +103,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {connectionError && !connected && (
             <p className="text-xs text-rose-300/80 mb-4 -mt-2">
-              Unable to reach the game server. It may be offline, or this deployment has no backend attached yet.
+              Unable to reach the game server. On Vercel, connect an Upstash Redis database and redeploy; for split hosting, check VITE_SERVER_URL.
             </p>
           )}
 

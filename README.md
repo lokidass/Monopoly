@@ -15,4 +15,4 @@ The UI runs on `http://localhost:5173` and proxies `/socket.io` and `/api` to th
 
 See **[DEPLOYMENT.md](DEPLOYMENT.md)** for full instructions.
 
-> **Important:** Vercel only hosts the static frontend. The Socket.IO game server must run on a platform that supports long-lived processes (Render, Railway, Fly.io, etc.). Set `VITE_SERVER_URL` in Vercel to the server's public URL, then redeploy. Without it, the app stays on "Connecting...".
+> **Vercel full stack:** the UI and the Socket.IO server can both run on Vercel. Connect an Upstash Redis database from the Vercel Marketplace so every function instance shares room state. See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the one-time Redis setup and Vercel notes.

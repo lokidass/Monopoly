@@ -53,6 +53,10 @@ function getOrCreatePlayerId(): string {
 // local dev (Vite proxy) and for single-service deployments.
 const SERVER_URL = (import.meta.env.VITE_SERVER_URL || '').replace(/\/+$/, '');
 
+// Vercel mounts the Socket.IO function at /api/socket-io, so the socket path
+// becomes /api/socket-io/socket.io. Local dev and Render use the default path.
+const SOCKET_PATH = SERVER_URL ? '/socket.io' : __VERCEL__ ? '/api/socket-io/socket.io' : '/socket.io';
+
 export function App() {
   const [playerId] = useState<string>(() => getOrCreatePlayerId());
   const [playerName, setPlayerName] = useState<string>(
@@ -82,6 +86,11 @@ export function App() {
 
   const socketRef = useRef<Socket | null>(null);
   const prevStateRef = useRef<GameState | null>(null);
+  const profileRef = useRef({ playerName, avatar, color });
+
+  useEffect(() => {
+    profileRef.current = { playerName, avatar, color };
+  }, [playerName, avatar, color]);
 
   useEffect(() => {
     localStorage.setItem('dominion_player_name', playerName);
@@ -96,8 +105,17 @@ export function App() {
   }, [color]);
 
   useEffect(() => {
-    const socket = io(SERVER_URL || undefined, { transports: ['websocket', 'polling'] });
+    const socket = io(SERVER_URL || undefined, {
+      path: SOCKET_PATH,
+      transports: ['websocket'],
+    });
     socketRef.current = socket;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+    const stopHeartbeat = () => {
+      if (heartbeat) clearInterval(heartbeat);
+      heartbeat = undefined;
+    };
 
     socket.on('connect', () => {
       setConnected(true);
@@ -105,17 +123,28 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const urlRoom = params.get('room');
       if (urlRoom) {
+        const profile = profileRef.current;
         socket.emit('join_room', {
           roomCode: urlRoom.toUpperCase(),
           playerId,
-          playerName,
-          avatar,
-          color,
+          playerName: profile.playerName,
+          avatar: profile.avatar,
+          color: profile.color,
         });
       }
+
+      // On Vercel, an idle function instance may be suspended. A tiny heartbeat
+      // wakes it so turn timers and bot turns keep progressing.
+      stopHeartbeat();
+      heartbeat = setInterval(() => {
+        if (socket.connected) socket.emit('heartbeat');
+      }, 2000);
     });
 
-    socket.on('disconnect', () => setConnected(false));
+    socket.on('disconnect', () => {
+      setConnected(false);
+      stopHeartbeat();
+    });
     socket.on('connect_error', () => setConnectionError(true));
     socket.on('public_rooms', (rooms: PublicRoomSummary[]) => setPublicRooms(rooms));
 
@@ -155,6 +184,7 @@ export function App() {
     });
 
     return () => {
+      stopHeartbeat();
       socket.disconnect();
     };
   }, [playerId]);

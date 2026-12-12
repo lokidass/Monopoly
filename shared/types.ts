@@ -367,6 +367,7 @@ export interface PlayerState {
   rentImmunityCharges: number;
   nextAttackBonus: number;
   attacksUsedThisTurn: number;
+  sessionId?: string;
 }
 
 export interface PropertyState {

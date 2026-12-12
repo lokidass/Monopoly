@@ -5,6 +5,9 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {
+    __VERCEL__: JSON.stringify(Boolean(process.env.VERCEL)),
+  },
   resolve: {
     alias: {
       '@shared': path.resolve(__dirname, 'shared'),

@@ -1,5 +1,11 @@
 /// <reference types="vite/client" />
 
+/**
+ * Replaced at build time by vite.config.ts. True when the UI is built on Vercel,
+ * where Socket.IO is served from an API function instead of the default path.
+ */
+declare const __VERCEL__: boolean;
+
 interface ImportMetaEnv {
   /**
    * Absolute URL of the Socket.IO game server when the UI is hosted separately
