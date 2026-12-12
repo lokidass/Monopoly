@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: dominion-game
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/rooms
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

@@ -12,7 +12,7 @@ export const COLOR_GROUP_HEX: Record<ColorGroup, { bg: string; label: string; gl
 };
 
 export const CLASSIC_WORLD_TILES: TileData[] = [
-  { index: 0, name: 'START', type: 'start', subtitle: '+$250 & +40 Sup' },
+  { index: 0, name: 'START', type: 'start', subtitle: '+$250 & +50 Sup' },
 
   {
     index: 1,
@@ -22,8 +22,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'BR',
     countryName: 'Brazil',
     price: 60,
+    houseCost: 50,
     commercialCost: 50,
-    rents: [6, 18, 45, 95],
+    rents: [4, 14, 35, 90, 160, 250],
   },
   { index: 2, name: 'War Chest', type: 'war_chest', subtitle: 'Draw Tactical Card' },
   {
@@ -34,8 +35,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'BR',
     countryName: 'Brazil',
     price: 60,
+    houseCost: 50,
     commercialCost: 50,
-    rents: [8, 22, 55, 115],
+    rents: [6, 20, 60, 180, 320, 450],
   },
   { index: 4, name: 'War Tax', type: 'tax', taxAmount: 150, subtitle: 'Pay $150' },
   {
@@ -55,8 +57,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IL',
     countryName: 'Israel',
     price: 100,
+    houseCost: 50,
     commercialCost: 60,
-    rents: [10, 30, 75, 150],
+    rents: [8, 30, 90, 270, 400, 550],
   },
   { index: 7, name: 'Summit', type: 'diplomatic_summit', subtitle: 'War & Diplomacy' },
   {
@@ -67,8 +70,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IL',
     countryName: 'Israel',
     price: 100,
+    houseCost: 50,
     commercialCost: 60,
-    rents: [10, 30, 75, 150],
+    rents: [8, 30, 90, 270, 400, 550],
   },
   {
     index: 9,
@@ -78,8 +82,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IL',
     countryName: 'Israel',
     price: 120,
+    houseCost: 50,
     commercialCost: 60,
-    rents: [12, 36, 90, 180],
+    rents: [10, 40, 100, 300, 450, 600],
   },
 
   { index: 10, name: 'Detention', type: 'prison', subtitle: 'Visiting / Held' },
@@ -92,8 +97,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IT',
     countryName: 'Italy',
     price: 140,
+    houseCost: 80,
     commercialCost: 85,
-    rents: [14, 42, 105, 210],
+    rents: [12, 50, 150, 450, 625, 750],
   },
   { index: 12, name: 'Power Grid', type: 'utility', price: 150, subtitle: '+10 Sup / turn' },
   {
@@ -104,8 +110,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IT',
     countryName: 'Italy',
     price: 140,
+    houseCost: 80,
     commercialCost: 85,
-    rents: [14, 42, 105, 210],
+    rents: [12, 50, 150, 450, 625, 750],
   },
   {
     index: 14,
@@ -115,8 +122,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'IT',
     countryName: 'Italy',
     price: 160,
+    houseCost: 80,
     commercialCost: 85,
-    rents: [16, 48, 120, 240],
+    rents: [14, 60, 180, 500, 700, 900],
   },
   {
     index: 15,
@@ -135,8 +143,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'DE',
     countryName: 'Germany',
     price: 180,
+    houseCost: 100,
     commercialCost: 100,
-    rents: [18, 54, 135, 270],
+    rents: [16, 70, 200, 550, 750, 950],
   },
   { index: 17, name: 'War Chest', type: 'war_chest', subtitle: 'Draw Tactical Card' },
   {
@@ -147,8 +156,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'DE',
     countryName: 'Germany',
     price: 180,
+    houseCost: 100,
     commercialCost: 100,
-    rents: [18, 54, 135, 270],
+    rents: [16, 70, 200, 550, 750, 950],
   },
   {
     index: 19,
@@ -158,8 +168,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'DE',
     countryName: 'Germany',
     price: 200,
+    houseCost: 100,
     commercialCost: 100,
-    rents: [20, 60, 150, 300],
+    rents: [18, 80, 220, 600, 800, 1000],
   },
 
   { index: 20, name: 'Neutral Zone', type: 'vacation', subtitle: 'Safe Harbor' },
@@ -172,8 +183,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'CN',
     countryName: 'China',
     price: 220,
+    houseCost: 120,
     commercialCost: 120,
-    rents: [22, 66, 165, 330],
+    rents: [20, 90, 250, 700, 875, 1050],
   },
   { index: 22, name: 'Summit', type: 'diplomatic_summit', subtitle: 'War & Diplomacy' },
   {
@@ -184,8 +196,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'CN',
     countryName: 'China',
     price: 220,
+    houseCost: 120,
     commercialCost: 120,
-    rents: [22, 66, 165, 330],
+    rents: [20, 90, 250, 700, 875, 1050],
   },
   {
     index: 24,
@@ -195,8 +208,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'CN',
     countryName: 'China',
     price: 240,
+    houseCost: 120,
     commercialCost: 120,
-    rents: [24, 72, 180, 360],
+    rents: [22, 100, 300, 750, 925, 1100],
   },
   {
     index: 25,
@@ -215,8 +229,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'FR',
     countryName: 'France',
     price: 260,
+    houseCost: 130,
     commercialCost: 140,
-    rents: [26, 78, 195, 390],
+    rents: [24, 110, 330, 800, 975, 1150],
   },
   {
     index: 27,
@@ -226,8 +241,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'FR',
     countryName: 'France',
     price: 260,
+    houseCost: 130,
     commercialCost: 140,
-    rents: [26, 78, 195, 390],
+    rents: [24, 110, 330, 800, 975, 1150],
   },
   { index: 28, name: 'Water Works', type: 'utility', price: 150, subtitle: '+10 Sup / turn' },
   {
@@ -238,8 +254,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'FR',
     countryName: 'France',
     price: 280,
+    houseCost: 130,
     commercialCost: 140,
-    rents: [28, 84, 210, 420],
+    rents: [26, 120, 360, 850, 1025, 1200],
   },
 
   { index: 30, name: 'Capture', type: 'go_to_prison', subtitle: 'Sent to Detention' },
@@ -252,8 +269,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'GB',
     countryName: 'United Kingdom',
     price: 300,
+    houseCost: 150,
     commercialCost: 160,
-    rents: [30, 90, 225, 450],
+    rents: [28, 130, 390, 900, 1100, 1275],
   },
   {
     index: 32,
@@ -263,8 +281,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'GB',
     countryName: 'United Kingdom',
     price: 300,
+    houseCost: 150,
     commercialCost: 160,
-    rents: [30, 90, 225, 450],
+    rents: [28, 130, 390, 900, 1100, 1275],
   },
   { index: 33, name: 'War Chest', type: 'war_chest', subtitle: 'Draw Tactical Card' },
   {
@@ -275,8 +294,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'GB',
     countryName: 'United Kingdom',
     price: 320,
+    houseCost: 150,
     commercialCost: 160,
-    rents: [34, 100, 250, 500],
+    rents: [32, 150, 450, 1000, 1200, 1400],
   },
   {
     index: 35,
@@ -296,8 +316,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'US',
     countryName: 'United States',
     price: 350,
+    houseCost: 180,
     commercialCost: 180,
-    rents: [38, 115, 285, 570],
+    rents: [38, 175, 500, 1100, 1300, 1500],
   },
   { index: 38, name: 'Tariff', type: 'tax', taxAmount: 100, subtitle: 'Pay $100' },
   {
@@ -308,8 +329,9 @@ export const CLASSIC_WORLD_TILES: TileData[] = [
     countryCode: 'US',
     countryName: 'United States',
     price: 400,
+    houseCost: 200,
     commercialCost: 200,
-    rents: [48, 145, 360, 720],
+    rents: [50, 200, 600, 1400, 1700, 2000],
   },
 ];
 

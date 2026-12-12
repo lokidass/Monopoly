@@ -22,6 +22,8 @@ import {
   PublicRoomSummary,
   RoomSettings,
   TileData,
+  UNIT_ORDER,
+  UNIT_SPECS,
   UnitCounts,
   UnitType,
 } from '@shared/types';
@@ -46,6 +48,11 @@ function getOrCreatePlayerId(): string {
   return id;
 }
 
+// When the UI is hosted separately from the game server (e.g. Vercel + Render),
+// set VITE_SERVER_URL at build time. Empty means "same origin", which works for
+// local dev (Vite proxy) and for single-service deployments.
+const SERVER_URL = (import.meta.env.VITE_SERVER_URL || '').replace(/\/+$/, '');
+
 export function App() {
   const [playerId] = useState<string>(() => getOrCreatePlayerId());
   const [playerName, setPlayerName] = useState<string>(
@@ -59,6 +66,7 @@ export function App() {
   );
 
   const [connected, setConnected] = useState(false);
+  const [connectionError, setConnectionError] = useState(false);
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -88,11 +96,12 @@ export function App() {
   }, [color]);
 
   useEffect(() => {
-    const socket = io('/', { transports: ['websocket', 'polling'] });
+    const socket = io(SERVER_URL || undefined, { transports: ['websocket', 'polling'] });
     socketRef.current = socket;
 
     socket.on('connect', () => {
       setConnected(true);
+      setConnectionError(false);
       const params = new URLSearchParams(window.location.search);
       const urlRoom = params.get('room');
       if (urlRoom) {
@@ -107,6 +116,7 @@ export function App() {
     });
 
     socket.on('disconnect', () => setConnected(false));
+    socket.on('connect_error', () => setConnectionError(true));
     socket.on('public_rooms', (rooms: PublicRoomSummary[]) => setPublicRooms(rooms));
 
     socket.on('joined_room', ({ roomCode }: { roomCode: string }) => {
@@ -193,6 +203,7 @@ export function App() {
           setColor={setColor}
           publicRooms={publicRooms}
           connected={connected}
+          connectionError={connectionError}
           onRefreshRooms={() => emit('list_rooms')}
           onCreateRoom={({ isPublic, vsBotsCount }) =>
             emit('create_room', {
@@ -307,6 +318,14 @@ const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 }) => {
   const me = state.players.find((p) => p.id === myPlayerId);
   const winner = state.winnerId ? state.players.find((p) => p.id === state.winnerId) : null;
+  const myMaint = me
+    ? Object.values(state.properties)
+        .filter((p) => p.ownerId === me.id)
+        .reduce(
+          (sum, p) => sum + UNIT_ORDER.reduce((uSum, k) => uSum + p.units[k] * UNIT_SPECS[k].maintenanceCost, 0),
+          0
+        )
+    : 0;
 
   return (
     <div className="min-h-screen bg-[#0e0c18] text-white flex flex-col">
@@ -333,6 +352,11 @@ const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 font-bold text-amber-300 inline-flex items-center gap-1">
                 <Zap className="w-3.5 h-3.5" /> {me.supplies} Supplies
               </span>
+              {myMaint > 0 && (
+                <span className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-semibold">
+                  Upkeep: -${myMaint}/turn
+                </span>
+              )}
               {me.rentImmunityCharges > 0 && (
                 <span className="px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold inline-flex items-center gap-1">
                   <Shield className="w-3 h-3" /> Immunity ({me.rentImmunityCharges})

@@ -25,6 +25,7 @@ interface HomeScreenProps {
   onJoinRoom: (code: string) => void;
   onRefreshRooms: () => void;
   connected: boolean;
+  connectionError: boolean;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -39,6 +40,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onJoinRoom,
   onRefreshRooms,
   connected,
+  connectionError,
 }) => {
   const [joinCode, setJoinCode] = useState('');
   const [botCount, setBotCount] = useState(3);
@@ -81,16 +83,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-bold text-white">Commander Profile</h2>
             <span
+              title={connectionError ? 'Cannot reach the Socket.IO game server. Check that it is running and that VITE_SERVER_URL points to it.' : undefined}
               className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
                 connected
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  : connectionError
+                    ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              {connected ? 'Command Server Online' : 'Connecting...'}
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  connected ? 'bg-emerald-400 animate-pulse' : connectionError ? 'bg-rose-400' : 'bg-amber-400'
+                }`}
+              />
+              {connected ? 'Command Server Online' : connectionError ? 'Command Server Offline' : 'Connecting...'}
             </span>
           </div>
+
+          {connectionError && !connected && (
+            <p className="text-xs text-rose-300/80 mb-4 -mt-2">
+              Unable to reach the game server. It may be offline, or this deployment has no backend attached yet.
+            </p>
+          )}
 
           <div className="mb-5">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">

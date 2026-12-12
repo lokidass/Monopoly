@@ -19,7 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { COLOR_GROUP_HEX, getBoardTiles } from '@shared/board';
-import { GameState, PlayerState, TileData } from '@shared/types';
+import { GameState, PlayerState, TileData, UNIT_ORDER } from '@shared/types';
 import { AvatarIcon, CountryFlag } from './Icons';
 
 interface BoardProps {
@@ -168,7 +168,7 @@ export const Board: React.FC<BoardProps> = ({
           const tokens = playersAtTile(tile.index);
           const groupColor = tile.colorGroup ? COLOR_GROUP_HEX[tile.colorGroup].bg : undefined;
           const unitTotal = prop
-            ? prop.units.infantry + prop.units.tank + prop.units.artillery + prop.units.drone
+            ? UNIT_ORDER.reduce((sum, k) => sum + prop.units[k], 0)
             : 0;
 
           return (
@@ -207,6 +207,20 @@ export const Board: React.FC<BoardProps> = ({
                   }`}
                   style={{ backgroundColor: groupColor }}
                 >
+                  {prop && prop.buildings.houses > 0 && prop.buildings.houses < 5 &&
+                    Array.from({ length: prop.buildings.houses }).map((_, idx) => (
+                      <span
+                        key={idx}
+                        className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-[2px] bg-emerald-300 border border-emerald-950 shadow-sm"
+                        title="House"
+                      />
+                    ))}
+                  {prop && prop.buildings.houses === 5 && (
+                    <span
+                      className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-[2px] bg-rose-500 border border-white shadow-sm"
+                      title="Hotel"
+                    />
+                  )}
                   {prop?.buildings.militaryBase && (
                     <Star className="w-2.5 h-2.5 text-amber-200 fill-amber-300 drop-shadow" />
                   )}
@@ -412,7 +426,7 @@ export const Board: React.FC<BoardProps> = ({
                     </div>
                     <div className="text-xs text-slate-300 mb-3">
                       Cost: <span className="text-emerald-400 font-bold">${currentTile.price}</span>{' '}
-                      <span className="text-[10px] text-amber-300">(includes 1 Infantry)</span>
+                      <span className="text-[10px] text-slate-400">(Build Houses to recruit troops)</span>
                     </div>
                     {isMyTurn ? (
                       <div className="flex gap-2">

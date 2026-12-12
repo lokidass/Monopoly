@@ -10,7 +10,7 @@ import {
   Swords,
   Zap,
 } from 'lucide-react';
-import { GameState, UNIT_SPECS } from '@shared/types';
+import { GameState, UNIT_ORDER, UNIT_SPECS } from '@shared/types';
 import { AvatarIcon } from './Icons';
 
 interface PlayersPanelProps {
@@ -34,15 +34,23 @@ export const PlayersPanel: React.FC<PlayersPanelProps> = ({
     let power = 0;
     for (const prop of Object.values(state.properties)) {
       if (prop.ownerId !== playerId) continue;
-      power +=
-        prop.units.infantry * UNIT_SPECS.infantry.attack +
-        prop.units.tank * UNIT_SPECS.tank.attack +
-        prop.units.artillery * UNIT_SPECS.artillery.attack +
-        prop.units.drone * UNIT_SPECS.drone.attack +
-        prop.buildings.fort * 4 +
-        (prop.buildings.militaryBase ? 8 : 0);
+      for (const k of UNIT_ORDER) {
+        power += prop.units[k] * UNIT_SPECS[k].attack;
+      }
+      power += prop.buildings.fort * 4 + (prop.buildings.militaryBase ? 8 : 0);
     }
     return power;
+  };
+
+  const getMaintenance = (playerId: string): number => {
+    let maint = 0;
+    for (const prop of Object.values(state.properties)) {
+      if (prop.ownerId !== playerId) continue;
+      for (const k of UNIT_ORDER) {
+        maint += prop.units[k] * UNIT_SPECS[k].maintenanceCost;
+      }
+    }
+    return maint;
   };
 
   const isAllied = (a: string, b: string) =>
@@ -75,6 +83,7 @@ export const PlayersPanel: React.FC<PlayersPanelProps> = ({
           const isTurn = !p.bankrupt && currentPlayer?.id === p.id && state.phase !== 'game_over';
           const propCount = Object.values(state.properties).filter((pr) => pr.ownerId === p.id).length;
           const milPower = p.bankrupt ? 0 : getMilitaryPower(p.id);
+          const maint = p.bankrupt ? 0 : getMaintenance(p.id);
           const alliedWithMe = p.id !== myPlayerId && isAllied(myPlayerId, p.id);
           const ceasefireRounds = p.id !== myPlayerId ? getCeasefireRounds(myPlayerId, p.id) : null;
 
@@ -139,6 +148,11 @@ export const PlayersPanel: React.FC<PlayersPanelProps> = ({
                       <span className="inline-flex items-center gap-0.5 text-rose-300">
                         <Swords className="w-3 h-3" /> {milPower}
                       </span>
+                      {maint > 0 && (
+                        <span className="text-slate-400" title="Military upkeep per turn">
+                          -${maint}/t
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

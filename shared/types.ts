@@ -22,79 +22,173 @@ export type ColorGroup =
 
 export type MapId = 'classic_world' | 'us_tour';
 
-export type UnitType = 'infantry' | 'tank' | 'artillery' | 'drone';
+export type UnitType =
+  | 'infantry'
+  | 'ranged'
+  | 'defender'
+  | 'heavyInfantry'
+  | 'drone'
+  | 'tank'
+  | 'artillery';
+
+export const UNIT_ORDER: UnitType[] = [
+  'infantry',
+  'ranged',
+  'defender',
+  'heavyInfantry',
+  'drone',
+  'tank',
+  'artillery',
+];
 
 export interface UnitCounts {
   infantry: number;
+  ranged: number;
+  defender: number;
+  heavyInfantry: number;
+  drone: number;
   tank: number;
   artillery: number;
-  drone: number;
 }
 
 export const EMPTY_UNITS: UnitCounts = {
   infantry: 0,
+  ranged: 0,
+  defender: 0,
+  heavyInfantry: 0,
+  drone: 0,
   tank: 0,
   artillery: 0,
-  drone: 0,
 };
 
 export interface UnitSpec {
   id: UnitType;
   name: string;
+  shortName: string;
+  categoryLabel: string;
   cashCost: number;
   supplyCost: number;
+  maintenanceCost: number;
   attack: number;
   defense: number;
-  requiresBase: boolean;
+  requiredHouses: number; // 1..4 = houses, 5 = hotel
+  requiresMilitaryBase: boolean;
+  requirementText: string;
   description: string;
 }
 
 export const UNIT_SPECS: Record<UnitType, UnitSpec> = {
   infantry: {
     id: 'infantry',
-    name: 'Infantry',
-    cashCost: 40,
+    name: 'Basic Infantry',
+    shortName: 'Inf',
+    categoryLabel: 'Basic Infantry',
+    cashCost: 35,
     supplyCost: 5,
+    maintenanceCost: 4,
     attack: 2,
     defense: 3,
-    requiresBase: false,
-    description: 'Versatile frontline troops for garrisoning and capturing territories.',
+    requiredHouses: 1,
+    requiresMilitaryBase: false,
+    requirementText: 'Requires 1+ House',
+    description: 'Standard frontline troops unlocked once a property has its first house.',
   },
-  tank: {
-    id: 'tank',
-    name: 'Battle Tank',
-    cashCost: 95,
-    supplyCost: 20,
+  ranged: {
+    id: 'ranged',
+    name: 'Ranged Squad',
+    shortName: 'Rng',
+    categoryLabel: 'Ranged Unit',
+    cashCost: 55,
+    supplyCost: 10,
+    maintenanceCost: 6,
+    attack: 4,
+    defense: 3,
+    requiredHouses: 2,
+    requiresMilitaryBase: false,
+    requirementText: 'Requires 2+ Houses',
+    description: 'Marksman & anti-armor fireteam with strong offensive firepower.',
+  },
+  defender: {
+    id: 'defender',
+    name: 'Shield Garrison',
+    shortName: 'Def',
+    categoryLabel: 'Specialized Defense',
+    cashCost: 70,
+    supplyCost: 12,
+    maintenanceCost: 7,
+    attack: 2,
+    defense: 7,
+    requiredHouses: 3,
+    requiresMilitaryBase: false,
+    requirementText: 'Requires 3+ Houses',
+    description: 'Specialized defensive corps built to hold fortified cities against sieges.',
+  },
+  heavyInfantry: {
+    id: 'heavyInfantry',
+    name: 'Shock Troopers',
+    shortName: 'Shk',
+    categoryLabel: 'Advanced Infantry',
+    cashCost: 90,
+    supplyCost: 18,
+    maintenanceCost: 10,
     attack: 6,
     defense: 5,
-    requiresBase: true,
-    description: 'Heavy armored spearhead. Requires a Military Base to deploy.',
-  },
-  artillery: {
-    id: 'artillery',
-    name: 'Artillery',
-    cashCost: 130,
-    supplyCost: 30,
-    attack: 8,
-    defense: 3,
-    requiresBase: true,
-    description: 'High-impact siege battery. Ignores 50% of enemy Fort defense.',
+    requiredHouses: 4,
+    requiresMilitaryBase: false,
+    requirementText: 'Requires 4 Houses',
+    description: 'Elite mechanized assault infantry with balanced offense and armor.',
   },
   drone: {
     id: 'drone',
     name: 'Strike Drone',
-    cashCost: 110,
+    shortName: 'Drn',
+    categoryLabel: 'Advanced Military',
+    cashCost: 115,
     supplyCost: 25,
-    attack: 5,
+    maintenanceCost: 14,
+    attack: 7,
+    defense: 5,
+    requiredHouses: 5,
+    requiresMilitaryBase: false,
+    requirementText: 'Requires Hotel',
+    description: 'Advanced autonomous air wing unlocked by upgrading a property to a Hotel.',
+  },
+  tank: {
+    id: 'tank',
+    name: 'Battle Tank',
+    shortName: 'Tnk',
+    categoryLabel: 'Heavy Armor',
+    cashCost: 140,
+    supplyCost: 30,
+    maintenanceCost: 18,
+    attack: 9,
+    defense: 8,
+    requiredHouses: 5,
+    requiresMilitaryBase: true,
+    requirementText: 'Requires Hotel + Military Base',
+    description: 'Dominant armored spearhead. Demands both a Hotel and a Military Base.',
+  },
+  artillery: {
+    id: 'artillery',
+    name: 'Siege Artillery',
+    shortName: 'Art',
+    categoryLabel: 'Heavy Siege',
+    cashCost: 160,
+    supplyCost: 35,
+    maintenanceCost: 20,
+    attack: 12,
     defense: 4,
-    requiresBase: false,
-    description: 'Fast tactical unit that boosts attack and air defense.',
+    requiredHouses: 5,
+    requiresMilitaryBase: true,
+    requirementText: 'Requires Hotel + Military Base',
+    description: 'Long-range siege battery that ignores 50% of enemy Fort defense.',
   },
 };
 
-export type BuildingType = 'commercial' | 'factory' | 'fort' | 'militaryBase';
+export type BuildingType = 'house' | 'commercial' | 'factory' | 'fort' | 'militaryBase';
 
 export interface TerritoryBuildings {
+  houses: number; // 0..4 houses, 5 = Hotel
   commercial: number; // 0..3
   factory: number; // 0..2
   fort: number; // 0..2
@@ -109,8 +203,9 @@ export interface TileData {
   countryCode?: string;
   countryName?: string;
   price?: number;
+  houseCost?: number;
   commercialCost?: number;
-  rents?: number[]; // [base, 1 comm, 2 comm, 3 comm]
+  rents?: number[]; // [base, 1h, 2h, 3h, 4h, hotel]
   taxAmount?: number;
   subtitle?: string;
 }
@@ -139,7 +234,7 @@ export interface TacticalCard {
 export interface CeasefirePact {
   id: string;
   playerAId: string;
-  playerBId: string | null; // null = global ceasefire across all players
+  playerBId: string | null;
   roundsRemaining: number;
   sourceCardTitle: string;
   createdAt: number;
@@ -168,9 +263,9 @@ export interface DiplomaticContract {
   durationRounds: number;
   roundsRemaining: number;
   nonAggression: boolean;
-  rentDiscountPercent: 0 | 50 | 100; // 100 = full rent immunity between parties
-  cashPerRoundFromTo: number; // positive = from->to, negative = to->from
-  suppliesPerRoundFromTo: number; // positive = from->to, negative = to->from
+  rentDiscountPercent: 0 | 50 | 100;
+  cashPerRoundFromTo: number;
+  suppliesPerRoundFromTo: number;
   upfrontOfferCash: number;
   upfrontOfferSupplies: number;
   upfrontOfferProperties: number[];
@@ -210,7 +305,7 @@ export interface RoomSettings {
   auctionEnabled: boolean;
   doubleRentOnFullSet: boolean;
   mortgageEnabled: boolean;
-  dominationThreshold: number; // territories needed for domination victory (0 = disabled)
+  dominationThreshold: number;
   maxAttacksPerTurn: number;
   turnTimerSeconds: number;
 }
@@ -243,14 +338,14 @@ export type PlayerAvatarId =
   | 'cat';
 
 export const PLAYER_COLORS = [
-  '#ef4444', // Crimson
-  '#3b82f6', // Cobalt
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#a855f7', // Violet
-  '#ec4899', // Rose
-  '#06b6d4', // Cyan
-  '#84cc16', // Lime
+  '#ef4444',
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#a855f7',
+  '#ec4899',
+  '#06b6d4',
+  '#84cc16',
 ] as const;
 
 export interface PlayerState {
@@ -380,4 +475,46 @@ export interface PublicRoomSummary {
   maxPlayers: number;
   phase: TurnPhase;
   mapId: MapId;
+}
+
+export function getUnitUnlockStatus(
+  tile: TileData | undefined,
+  prop: PropertyState | undefined,
+  unitType: UnitType
+): { unlocked: boolean; reason: string | null } {
+  const spec = UNIT_SPECS[unitType];
+  if (!tile || !prop) {
+    return { unlocked: false, reason: 'Select a property' };
+  }
+  if (tile.type !== 'property') {
+    return { unlocked: false, reason: 'Only developed city properties can recruit armies' };
+  }
+  if (prop.mortgaged) {
+    return { unlocked: false, reason: 'Property is mortgaged' };
+  }
+  if (prop.buildings.houses === 0) {
+    return {
+      unlocked: false,
+      reason: `Undeveloped: build ${spec.requiredHouses === 5 ? 'a Hotel' : `${spec.requiredHouses} House(s)`}${
+        spec.requiresMilitaryBase ? ' + Military Base' : ''
+      }`,
+    };
+  }
+
+  const missing: string[] = [];
+  if (prop.buildings.houses < spec.requiredHouses) {
+    if (spec.requiredHouses === 5) {
+      missing.push(`Hotel (currently ${prop.buildings.houses}/4 Houses)`);
+    } else {
+      missing.push(`${spec.requiredHouses} Houses (currently ${prop.buildings.houses})`);
+    }
+  }
+  if (spec.requiresMilitaryBase && !prop.buildings.militaryBase) {
+    missing.push('Military Base');
+  }
+
+  if (missing.length > 0) {
+    return { unlocked: false, reason: `Requires ${missing.join(' + ')}` };
+  }
+  return { unlocked: true, reason: null };
 }

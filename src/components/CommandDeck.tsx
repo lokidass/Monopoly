@@ -8,7 +8,9 @@ import {
   Factory,
   FileSignature,
   Handshake,
+  Home,
   Layers,
+  Lock,
   Shield,
   Sparkles,
   Star,
@@ -20,8 +22,10 @@ import {
   BuildingType,
   EMPTY_UNITS,
   GameState,
+  getUnitUnlockStatus,
   TacticalCard,
   TileData,
+  UNIT_ORDER,
   UNIT_SPECS,
   UnitCounts,
   UnitType,
@@ -70,31 +74,28 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
   const me = state.players.find((p) => p.id === myPlayerId);
   const tiles = getBoardTiles(state.settings.mapId);
   const myTiles = tiles.filter((t) => state.properties[t.index]?.ownerId === myPlayerId);
+  const myCityTiles = myTiles.filter((t) => t.type === 'property');
   const enemyTiles = tiles.filter((t) => {
     const ownerId = state.properties[t.index]?.ownerId;
     return Boolean(ownerId && ownerId !== myPlayerId);
   });
 
-  // Military state
-  const [recruitTile, setRecruitTile] = useState<number>(myTiles[0]?.index ?? 1);
+  const [recruitTile, setRecruitTile] = useState<number>(myCityTiles[0]?.index ?? myTiles[0]?.index ?? 1);
   const [originTile, setOriginTile] = useState<number>(myTiles[0]?.index ?? 1);
   const [targetTile, setTargetTile] = useState<number>(preselectedTargetTile ?? enemyTiles[0]?.index ?? 1);
   const [commitUnits, setCommitUnits] = useState<UnitCounts>({ ...EMPTY_UNITS });
   const [redeployTo, setRedeployTo] = useState<number>(myTiles[1]?.index ?? myTiles[0]?.index ?? 1);
 
-  // Card play target state
   const [cardTargetPlayer, setCardTargetPlayer] = useState<Record<string, string>>({});
   const [cardTargetTile, setCardTargetTile] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    if (preselectedTargetTile !== null) {
-      setTargetTile(preselectedTargetTile);
-    }
+    if (preselectedTargetTile !== null) setTargetTile(preselectedTargetTile);
   }, [preselectedTargetTile]);
 
   useEffect(() => {
     if (myTiles.length > 0 && !myTiles.some((t) => t.index === recruitTile)) {
-      setRecruitTile(myTiles[0].index);
+      setRecruitTile(myCityTiles[0]?.index ?? myTiles[0].index);
     }
     if (myTiles.length > 0 && !myTiles.some((t) => t.index === originTile)) {
       setOriginTile(myTiles[0].index);
@@ -112,12 +113,15 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
   );
   const activeContracts = state.contracts.filter((c) => c.status === 'active');
 
-  const diplomaticBadge = incomingProposals.length + pendingContracts.filter((c) => c.toPlayerId === myPlayerId).length;
+  const diplomaticBadge =
+    incomingProposals.length + pendingContracts.filter((c) => c.toPlayerId === myPlayerId).length;
   const cardBadge = me?.hand.length ?? 0;
+
+  const selectedRecruitTileData = tiles[recruitTile];
+  const selectedRecruitProp = state.properties[recruitTile];
 
   return (
     <div className="bg-[#171326] border border-violet-500/20 rounded-2xl shadow-xl flex flex-col overflow-hidden">
-      {/* Tabs */}
       <div className="grid grid-cols-4 border-b border-violet-500/20 bg-[#120f20]">
         <TabBtn
           active={activeTab === 'territories'}
@@ -150,21 +154,23 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
         />
       </div>
 
-      {/* Tab Body */}
-      <div className="p-3.5 max-h-[540px] overflow-y-auto space-y-3">
-        {/* TAB 1: TERRITORIES & UPGRADES */}
+      <div className="p-3.5 max-h-[580px] overflow-y-auto space-y-3">
+        {/* TAB 1: CITIES & UPGRADES */}
         {activeTab === 'territories' && (
           <>
             {myTiles.length === 0 ? (
               <div className="text-center py-8 px-3 rounded-xl bg-[#0e0c18]/70 border border-dashed border-violet-500/20 text-xs text-slate-400">
-                No territories claimed yet. Roll the dice to claim cities and construct upgrades!
+                No territories claimed yet. Roll the dice to claim properties, build Houses/Hotels, and unlock your army!
               </div>
             ) : (
               myTiles.map((tile) => {
                 const prop = state.properties[tile.index];
                 const groupColor = tile.colorGroup ? COLOR_GROUP_HEX[tile.colorGroup].bg : '#64748b';
-                const totalTroops =
-                  prop.units.infantry + prop.units.tank + prop.units.artillery + prop.units.drone;
+                const totalTroops = UNIT_ORDER.reduce((s, k) => s + prop.units[k], 0);
+                const devLabel =
+                  prop.buildings.houses === 5
+                    ? 'HOTEL'
+                    : `${prop.buildings.houses}H`;
                 return (
                   <div
                     key={tile.index}
@@ -183,7 +189,8 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
                             {tile.name} {prop.mortgaged && <span className="text-rose-400">(M)</span>}
                           </div>
                           <div className="text-[10px] text-slate-400">
-                            ⚔️ {totalTroops} units &bull; C:{prop.buildings.commercial} F:{prop.buildings.factory} Ft:{prop.buildings.fort}
+                            {tile.type === 'property' ? `${devLabel} • ` : ''}
+                            ⚔️ {totalTroops} &bull; C:{prop.buildings.commercial} F:{prop.buildings.factory} Ft:{prop.buildings.fort}
                             {prop.buildings.militaryBase ? ' ★Base' : ''}
                           </div>
                         </div>
@@ -191,6 +198,16 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
 
                       {tile.type === 'property' && !prop.mortgaged && (
                         <div className="flex gap-1">
+                          <MiniBuildBtn
+                            title={
+                              prop.buildings.houses === 5
+                                ? 'Hotel Built'
+                                : `Build House/Hotel ($${tile.houseCost})`
+                            }
+                            disabled={prop.buildings.houses >= 5}
+                            onClick={() => onBuildStructure(tile.index, 'house')}
+                            icon={<Home className="w-3 h-3 text-lime-300" />}
+                          />
                           <MiniBuildBtn
                             title={`Commercial ($${tile.commercialCost})`}
                             disabled={prop.buildings.commercial >= 3}
@@ -230,48 +247,107 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
           <div className="space-y-3">
             {myTiles.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400">
-                Claim a territory before recruiting or commanding troops.
+                Claim and develop a property (1+ House) before recruiting troops.
               </div>
             ) : (
               <>
                 {/* Recruitment Box */}
                 <div className="bg-[#0e0c18] border border-violet-500/20 rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-rose-300">Recruit Units</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-rose-300">Recruit Army</span>
                     <select
                       value={recruitTile}
                       onChange={(e) => setRecruitTile(Number(e.target.value))}
-                      className="bg-[#171326] border border-violet-500/25 rounded-lg px-2 py-1 text-[11px] text-white max-w-[160px]"
+                      className="bg-[#171326] border border-violet-500/25 rounded-lg px-2 py-1 text-[11px] text-white max-w-[175px]"
                     >
-                      {myTiles.map((t) => (
-                        <option key={t.index} value={t.index}>
-                          {t.name} {state.properties[t.index]?.buildings.militaryBase ? '★' : ''}
-                        </option>
-                      ))}
+                      {myTiles.map((t) => {
+                        const p = state.properties[t.index];
+                        const tag =
+                          t.type !== 'property'
+                            ? '(Non-City)'
+                            : p.buildings.houses === 5
+                            ? `(Hotel${p.buildings.militaryBase ? '+Base' : ''})`
+                            : `(${p.buildings.houses}H${p.buildings.militaryBase ? '+Base' : ''})`;
+                        return (
+                          <option key={t.index} value={t.index}>
+                            {t.name} {tag}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(['infantry', 'tank', 'artillery', 'drone'] as UnitType[]).map((u) => {
+                  {/* Property Development Status Strip */}
+                  {selectedRecruitProp && (
+                    <div className="flex items-center justify-between text-[10px] bg-[#171326] px-2.5 py-1.5 rounded-lg border border-violet-500/15">
+                      <span className="text-slate-300">
+                        Dev:{' '}
+                        <strong className="text-white">
+                          {selectedRecruitTileData?.type !== 'property'
+                            ? 'Undevelopable'
+                            : selectedRecruitProp.buildings.houses === 0
+                            ? 'Undeveloped (0 Houses)'
+                            : selectedRecruitProp.buildings.houses === 5
+                            ? 'Hotel'
+                            : `${selectedRecruitProp.buildings.houses}/4 Houses`}
+                        </strong>
+                      </span>
+                      <span className={selectedRecruitProp.buildings.militaryBase ? 'text-amber-300 font-bold' : 'text-slate-500'}>
+                        {selectedRecruitProp.buildings.militaryBase ? '★ Military Base' : 'No Military Base'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Full 7-Unit List (Unlocked + Locked with requirements) */}
+                  <div className="space-y-1.5">
+                    {UNIT_ORDER.map((u) => {
                       const spec = UNIT_SPECS[u];
-                      const prop = state.properties[recruitTile];
-                      const tile = tiles[recruitTile];
-                      const locked = spec.requiresBase && !prop?.buildings.militaryBase && tile?.type !== 'airbase';
+                      const status = getUnitUnlockStatus(selectedRecruitTileData, selectedRecruitProp, u);
+                      const discount = Math.min(0.3, (selectedRecruitProp?.buildings.factory ?? 0) * 0.15);
+                      const finalCash = Math.round(spec.cashCost * (1 - discount));
+
                       return (
                         <button
                           key={u}
                           type="button"
-                          disabled={locked}
+                          disabled={!status.unlocked}
                           onClick={() => onRecruitUnits(recruitTile, u, 1)}
-                          className="p-2 rounded-lg bg-[#171326] hover:bg-[#231d3a] disabled:opacity-40 border border-violet-500/20 text-left cursor-pointer"
+                          className={`w-full p-2 rounded-lg border text-left transition flex items-center justify-between gap-2 ${
+                            status.unlocked
+                              ? 'bg-[#171326] hover:bg-[#231d3a] border-violet-500/25 cursor-pointer'
+                              : 'bg-[#120f1e]/60 border-slate-800/80 opacity-65 cursor-not-allowed'
+                          }`}
                         >
-                          <div className="flex justify-between items-center">
-                            <span className="text-xs font-bold text-white">{spec.name}</span>
-                            <span className="text-[10px] text-amber-300">A:{spec.attack} D:{spec.defense}</span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              {!status.unlocked && <Lock className="w-3 h-3 text-rose-400 shrink-0" />}
+                              <span className="text-xs font-bold text-white">{spec.name}</span>
+                              <span className="text-[10px] text-amber-300">
+                                ATK {spec.attack} / DEF {spec.defense}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {status.unlocked ? (
+                                <span>
+                                  <strong className="text-emerald-300">${finalCash}</strong> + {spec.supplyCost}⚡ &bull; Maint: ${spec.maintenanceCost}/t
+                                </span>
+                              ) : (
+                                <span className="text-rose-300/90">
+                                  {status.reason} &bull; (${spec.cashCost}+{spec.supplyCost}⚡, ${spec.maintenanceCost}/t)
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">
-                            {locked ? 'Requires Military Base' : `$${spec.cashCost} + ${spec.supplyCost}⚡`}
-                          </div>
+
+                          <span
+                            className={`px-2 py-1 rounded text-[10px] font-bold shrink-0 ${
+                              status.unlocked
+                                ? 'bg-emerald-600/25 border border-emerald-500/40 text-emerald-200'
+                                : 'bg-slate-800 border border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            {status.unlocked ? '+1' : 'Locked'}
+                          </span>
                         </button>
                       );
                     })}
@@ -322,14 +398,15 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
                     </div>
                   </div>
 
-                  {/* Select Units to Commit */}
                   {state.properties[originTile] && (
                     <div className="grid grid-cols-4 gap-1.5">
-                      {(['infantry', 'tank', 'artillery', 'drone'] as UnitType[]).map((u) => {
+                      {UNIT_ORDER.map((u) => {
                         const avail = state.properties[originTile].units[u];
                         return (
                           <div key={u} className="bg-[#171326] rounded-lg p-1.5 border border-violet-500/15 text-center">
-                            <div className="text-[9px] text-slate-400 truncate">{UNIT_SPECS[u].name.split(' ').pop()} ({avail})</div>
+                            <div className="text-[9px] text-slate-400 truncate">
+                              {UNIT_SPECS[u].shortName} ({avail})
+                            </div>
                             <input
                               type="number"
                               min={0}
@@ -349,16 +426,14 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
                     </div>
                   )}
 
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={enemyTiles.length === 0 || targetTile < 0}
-                      onClick={() => onAttackTerritory(originTile, targetTile, commitUnits)}
-                      className="flex-1 py-2 rounded-lg bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 disabled:opacity-40 text-xs font-bold text-white cursor-pointer flex items-center justify-center gap-1"
-                    >
-                      <Swords className="w-3.5 h-3.5" /> Launch Assault
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={enemyTiles.length === 0 || targetTile < 0}
+                    onClick={() => onAttackTerritory(originTile, targetTile, commitUnits)}
+                    className="w-full py-2 rounded-lg bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 disabled:opacity-40 text-xs font-bold text-white cursor-pointer flex items-center justify-center gap-1"
+                  >
+                    <Swords className="w-3.5 h-3.5" /> Launch Assault
+                  </button>
 
                   {myTiles.length >= 2 && (
                     <div className="flex items-center gap-1.5 pt-2 border-t border-violet-500/15">
@@ -400,7 +475,6 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
               Open Customizable Contract Builder
             </button>
 
-            {/* Active Ceasefires */}
             <div className="bg-[#0e0c18] border border-emerald-500/25 rounded-xl p-3 space-y-1.5">
               <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5" />
@@ -422,7 +496,6 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
               )}
             </div>
 
-            {/* Incoming Alliance Proposals */}
             {incomingProposals.map((pr) => {
               const from = state.players.find((p) => p.id === pr.fromPlayerId);
               return (
@@ -448,7 +521,6 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
               );
             })}
 
-            {/* Alliances List */}
             <div className="bg-[#0e0c18] border border-sky-500/20 rounded-xl p-3 space-y-2">
               <div className="text-xs font-bold text-sky-300">Alliances &amp; Rivals</div>
               {state.players
@@ -486,7 +558,6 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
                 })}
             </div>
 
-            {/* Pending & Active Contracts */}
             {(pendingContracts.length > 0 || activeContracts.length > 0) && (
               <div className="bg-[#0e0c18] border border-violet-500/20 rounded-xl p-3 space-y-2">
                 <div className="text-xs font-bold text-violet-300">Contracts</div>
@@ -553,7 +624,7 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
           </div>
         )}
 
-        {/* TAB 4: WAR & DIPLOMACY CARD COLLECTION */}
+        {/* TAB 4: CARD COLLECTION */}
         {activeTab === 'cards' && (
           <div className="space-y-2.5">
             {!me || me.hand.length === 0 ? (
@@ -564,7 +635,7 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
               me.hand.map((card: TacticalCard) => {
                 const rivals = state.players.filter((p) => p.id !== myPlayerId && !p.bankrupt);
                 const selectedRival = cardTargetPlayer[card.id] || rivals[0]?.id || '';
-                const selectedTile = cardTargetTile[card.id] ?? myTiles[0]?.index ?? -1;
+                const selectedTile = cardTargetTile[card.id] ?? myCityTiles[0]?.index ?? -1;
 
                 return (
                   <div
@@ -610,11 +681,13 @@ export const CommandDeck: React.FC<CommandDeckProps> = ({
                         }
                         className="w-full bg-[#171326] border border-violet-500/25 rounded-lg px-2 py-1 text-xs text-white"
                       >
-                        {myTiles.length === 0 ? (
-                          <option value={-1}>Own a territory first</option>
+                        {myCityTiles.length === 0 ? (
+                          <option value={-1}>Own a developed property first</option>
                         ) : (
-                          myTiles.map((t) => (
-                            <option key={t.index} value={t.index}>Deploy to: {t.name}</option>
+                          myCityTiles.map((t) => (
+                            <option key={t.index} value={t.index}>
+                              Deploy to: {t.name} ({state.properties[t.index]?.buildings.houses ?? 0}H)
+                            </option>
                           ))
                         )}
                       </select>

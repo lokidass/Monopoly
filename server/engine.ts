@@ -10,12 +10,14 @@ import {
   DEFAULT_SETTINGS,
   EMPTY_UNITS,
   GameState,
+  getUnitUnlockStatus,
   LogEntry,
   PLAYER_COLORS,
   PlayerAvatarId,
   PlayerState,
   TacticalCard,
   TileData,
+  UNIT_ORDER,
   UNIT_SPECS,
   UnitCounts,
   UnitType,
@@ -138,22 +140,31 @@ export function getActivePlayers(state: GameState): PlayerState[] {
 }
 
 export function totalUnits(u: UnitCounts): number {
-  return u.infantry + u.tank + u.artillery + u.drone;
+  return UNIT_ORDER.reduce((sum, k) => sum + u[k], 0);
 }
 
 export function getUnitPower(u: UnitCounts, mode: 'attack' | 'defense'): number {
-  return (
-    u.infantry * UNIT_SPECS.infantry[mode] +
-    u.tank * UNIT_SPECS.tank[mode] +
-    u.artillery * UNIT_SPECS.artillery[mode] +
-    u.drone * UNIT_SPECS.drone[mode]
-  );
+  return UNIT_ORDER.reduce((sum, k) => sum + u[k] * UNIT_SPECS[k][mode], 0);
+}
+
+export function getUnitMaintenance(u: UnitCounts): number {
+  return UNIT_ORDER.reduce((sum, k) => sum + u[k] * UNIT_SPECS[k].maintenanceCost, 0);
+}
+
+export function getPlayerMaintenance(state: GameState, playerId: string): number {
+  let total = 0;
+  for (const prop of Object.values(state.properties)) {
+    if (prop.ownerId === playerId) {
+      total += getUnitMaintenance(prop.units);
+    }
+  }
+  return total;
 }
 
 export function getGarrisonCap(state: GameState, tileIndex: number): number {
   const prop = state.properties[tileIndex];
-  if (!prop) return 8;
-  return 8 + prop.buildings.fort * 4 + (prop.buildings.militaryBase ? 4 : 0);
+  if (!prop) return 6;
+  return 6 + prop.buildings.houses * 2 + prop.buildings.fort * 4 + (prop.buildings.militaryBase ? 6 : 0);
 }
 
 export function getPlayerOwnedCount(state: GameState, playerId: string): number {
@@ -180,15 +191,14 @@ export function getPlayerNetWorth(state: GameState, playerId: string): number {
     const tile = tiles[Number(tileIdxStr)];
     if (!tile || !tile.price) continue;
     total += prop.mortgaged ? Math.floor(tile.price / 2) : tile.price;
+    total += prop.buildings.houses * (tile.houseCost ?? 50);
     total += prop.buildings.commercial * (tile.commercialCost ?? 60);
     total += prop.buildings.factory * 120;
     total += prop.buildings.fort * 100;
     if (prop.buildings.militaryBase) total += 180;
-    total +=
-      prop.units.infantry * UNIT_SPECS.infantry.cashCost +
-      prop.units.tank * UNIT_SPECS.tank.cashCost +
-      prop.units.artillery * UNIT_SPECS.artillery.cashCost +
-      prop.units.drone * UNIT_SPECS.drone.cashCost;
+    for (const k of UNIT_ORDER) {
+      total += prop.units[k] * UNIT_SPECS[k].cashCost;
+    }
   }
   return total;
 }
@@ -232,7 +242,7 @@ export function startGame(room: ServerRoom): string | null {
       state.properties[tile.index] = {
         ownerId: null,
         mortgaged: false,
-        buildings: { commercial: 0, factory: 0, fort: 0, militaryBase: false },
+        buildings: { houses: 0, commercial: 0, factory: 0, fort: 0, militaryBase: false },
         units: { ...EMPTY_UNITS },
       };
     }
@@ -279,7 +289,7 @@ export function startGame(room: ServerRoom): string | null {
   const first = getCurrentPlayer(state);
   addLog(
     state,
-    `Campaign begun! Everyone received 1 Ceasefire card & 1 Supply Airlift card. ${first?.name}'s turn.`,
+    `Campaign begun! Build Houses/Hotels to unlock military units. ${first?.name}'s turn.`,
     'system',
     first?.id
   );
@@ -308,15 +318,18 @@ export function calculateRent(state: GameState, tile: TileData, diceTotal: numbe
 
   let rent = 0;
   if (tile.type === 'property' && tile.rents) {
-    const commLevel = prop.buildings.commercial;
-    if (commLevel > 0) {
-      rent = tile.rents[Math.min(commLevel, 3)] ?? tile.rents[0];
+    const h = prop.buildings.houses;
+    if (h > 0) {
+      rent = tile.rents[Math.min(h, 5)] ?? tile.rents[0];
     } else {
       const base = tile.rents[0];
       rent =
         tile.colorGroup && state.settings.doubleRentOnFullSet && ownsFullGroup(state, owner.id, tile.colorGroup)
           ? base * 2
           : base;
+    }
+    if (prop.buildings.commercial > 0) {
+      rent = Math.round(rent * (1 + prop.buildings.commercial * 0.25));
     }
   } else if (tile.type === 'airbase') {
     const tiles = getBoardTiles(state.settings.mapId);
@@ -332,7 +345,6 @@ export function calculateRent(state: GameState, tile: TileData, diceTotal: numbe
     rent = (ownedCount >= 2 ? 10 : 4) * Math.max(2, diceTotal);
   }
 
-  // Apply Contract Rent Discount & Alliance Discount
   let bestDiscount = areAllied(state, owner.id, payerId) ? 50 : 0;
   for (const c of state.contracts) {
     if (
@@ -557,7 +569,6 @@ export function resolveLanding(room: ServerRoom, player: PlayerState, diceTotal:
           player.id
         );
       } else {
-        // Hand full -> auto-grant modest supply bonus
         player.supplies += 30;
         addLog(
           state,
@@ -718,11 +729,10 @@ export function buyCurrentProperty(state: GameState, playerId: string): string |
 
   current.money -= tile.price;
   prop.ownerId = current.id;
-  // Starter garrison on newly claimed territory: 1 free Infantry!
-  prop.units.infantry += 1;
+  // Undeveloped properties start with 0 units — must build at least 1 House to recruit!
   addLog(
     state,
-    `${current.name} acquired ${tile.name} for $${tile.price} (+1 Garrison Infantry).`,
+    `${current.name} acquired ${tile.name} for $${tile.price} (undeveloped — build Houses to recruit).`,
     'buy',
     current.id
   );
@@ -806,7 +816,6 @@ export function resolveAuction(state: GameState): void {
     if (winner && !winner.bankrupt && winner.money >= auction.currentBid) {
       winner.money -= auction.currentBid;
       state.properties[tile.index].ownerId = winner.id;
-      state.properties[tile.index].units.infantry += 1;
       addLog(
         state,
         `${winner.name} won ${tile.name} at auction for $${auction.currentBid}!`,
@@ -822,7 +831,7 @@ export function resolveAuction(state: GameState): void {
   advanceTurnPhase(state);
 }
 
-// ==================== PROPERTY UPGRADES (4 STRATEGIC BUILDINGS) ====================
+// ==================== PROPERTY UPGRADES (HOUSES/HOTEL + STRATEGIC BUILDINGS) ====================
 
 export function buildStructure(
   state: GameState,
@@ -840,8 +849,24 @@ export function buildStructure(
   const tile = tiles[tileIndex];
   const prop = state.properties[tileIndex];
   if (!tile || !prop || prop.ownerId !== playerId) return 'You do not own this territory.';
-  if (tile.type !== 'property') return 'Strategic upgrades can only be built on city territories.';
-  if (prop.mortgaged) return 'Unmortgage this territory before constructing buildings.';
+  if (tile.type !== 'property') return 'Upgrades can only be built on city properties.';
+  if (prop.mortgaged) return 'Unmortgage this property before constructing buildings.';
+
+  if (building === 'house') {
+    if (prop.buildings.houses >= 5) return 'Hotel already constructed (max development).';
+    const cost = tile.houseCost ?? 100;
+    if (player.money < cost) return `Need $${cost} to build.`;
+    player.money -= cost;
+    prop.buildings.houses += 1;
+    const label = prop.buildings.houses === 5 ? 'a Hotel' : `House #${prop.buildings.houses}`;
+    addLog(
+      state,
+      `${player.name} built ${label} in ${tile.name} ($${cost}).`,
+      'buy',
+      player.id
+    );
+    return null;
+  }
 
   if (building === 'commercial') {
     if (prop.buildings.commercial >= 3) return 'Max Commercial level (3) reached.';
@@ -908,7 +933,7 @@ export function buildStructure(
     prop.buildings.militaryBase = true;
     addLog(
       state,
-      `${player.name} built a Military Base in ${tile.name} (Tanks & Artillery unlocked!).`,
+      `${player.name} built a Military Base in ${tile.name} (Tanks & Artillery unlocked with Hotel!).`,
       'military',
       player.id
     );
@@ -934,6 +959,13 @@ export function sellStructure(
   const prop = state.properties[tileIndex];
   if (!tile || !prop || prop.ownerId !== playerId) return 'Not your territory.';
 
+  if (building === 'house' && prop.buildings.houses > 0) {
+    const refund = Math.floor((tile.houseCost ?? 100) / 2);
+    prop.buildings.houses -= 1;
+    player.money += refund;
+    addLog(state, `${player.name} sold a House/Hotel in ${tile.name} (+$${refund}).`, 'info', player.id);
+    return null;
+  }
   if (building === 'commercial' && prop.buildings.commercial > 0) {
     const refund = Math.floor((tile.commercialCost ?? 100) / 2);
     prop.buildings.commercial -= 1;
@@ -979,8 +1011,8 @@ export function toggleMortgage(state: GameState, playerId: string, tileIndex: nu
   const mortgageVal = Math.floor(tile.price / 2);
   if (!prop.mortgaged) {
     const b = prop.buildings;
-    if (b.commercial > 0 || b.factory > 0 || b.fort > 0 || b.militaryBase) {
-      return 'Sell all buildings on this territory before mortgaging.';
+    if (b.houses > 0 || b.commercial > 0 || b.factory > 0 || b.fort > 0 || b.militaryBase) {
+      return 'Sell all houses and buildings on this territory before mortgaging.';
     }
     prop.mortgaged = true;
     player.money += mortgageVal;
@@ -995,7 +1027,7 @@ export function toggleMortgage(state: GameState, playerId: string, tileIndex: nu
   return null;
 }
 
-// ==================== MILITARY SYSTEM (RECRUIT, REDEPLOY, ATTACK) ====================
+// ==================== STRICT DEVELOPMENT-GATED MILITARY SYSTEM ====================
 
 export function recruitUnits(
   state: GameState,
@@ -1015,16 +1047,17 @@ export function recruitUnits(
   const tile = tiles[tileIndex];
   const prop = state.properties[tileIndex];
   if (!tile || !prop || prop.ownerId !== playerId) return 'You do not own this territory.';
-  if (prop.mortgaged) return 'Cannot recruit on a mortgaged territory.';
 
-  const spec = UNIT_SPECS[unitType];
-  if (spec.requiresBase && !prop.buildings.militaryBase && tile.type !== 'airbase') {
-    return `${spec.name} requires a Military Base (or Airbase) on this territory.`;
+  // Strict House/Hotel/Military Base requirement check
+  const unlock = getUnitUnlockStatus(tile, prop, unitType);
+  if (!unlock.unlocked) {
+    return unlock.reason || 'Development requirements not met.';
   }
 
+  const spec = UNIT_SPECS[unitType];
   const cap = getGarrisonCap(state, tileIndex);
   if (totalUnits(prop.units) + count > cap) {
-    return `Garrison capacity reached (${totalUnits(prop.units)}/${cap}). Build a Fort or Military Base to expand!`;
+    return `Garrison capacity reached (${totalUnits(prop.units)}/${cap}). Build Houses, Forts, or a Military Base to expand!`;
   }
 
   const discount = Math.min(0.3, prop.buildings.factory * 0.15);
@@ -1040,7 +1073,7 @@ export function recruitUnits(
 
   addLog(
     state,
-    `${player.name} recruited ${count}x ${spec.name} in ${tile.name} (-$${cashCost}, -${supCost} Sup).`,
+    `${player.name} recruited ${count}x ${spec.name} in ${tile.name} (-$${cashCost}, -${supCost}⚡, +$${spec.maintenanceCost * count}/turn upkeep).`,
     'military',
     player.id
   );
@@ -1066,8 +1099,10 @@ export function redeployUnits(
 
   const totalMoving = totalUnits(units);
   if (totalMoving <= 0) return 'Select at least 1 unit to redeploy.';
-  for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
-    if (units[k] < 0 || units[k] > src.units[k]) return `Not enough ${UNIT_SPECS[k].name} in origin territory.`;
+  for (const k of UNIT_ORDER) {
+    if (units[k] < 0 || units[k] > src.units[k]) {
+      return `Not enough ${UNIT_SPECS[k].name} in origin territory.`;
+    }
   }
 
   const cap = getGarrisonCap(state, toTile);
@@ -1075,7 +1110,7 @@ export function redeployUnits(
     return `Destination garrison full (${totalUnits(dst.units)}/${cap}).`;
   }
 
-  for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
+  for (const k of UNIT_ORDER) {
     src.units[k] -= units[k];
     dst.units[k] += units[k];
   }
@@ -1119,7 +1154,6 @@ export function attackTerritory(
   const defender = getPlayer(state, dst.ownerId);
   if (!defender || defender.bankrupt) return 'Invalid defender.';
 
-  // Check Diplomacy & Ceasefire rules!
   if (areAllied(state, playerId, defender.id)) {
     return `You have an active Alliance with ${defender.name}! Break the alliance first if you wish to attack.`;
   }
@@ -1134,13 +1168,12 @@ export function attackTerritory(
 
   const committedTotal = totalUnits(commitUnits);
   if (committedTotal <= 0) return 'Commit at least 1 unit to attack.';
-  for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
+  for (const k of UNIT_ORDER) {
     if (commitUnits[k] < 0 || commitUnits[k] > src.units[k]) {
       return `Not enough ${UNIT_SPECS[k].name} stationed in ${srcTile?.name}.`;
     }
   }
 
-  // Combat Calculation
   const attackerRoll = Math.floor(Math.random() * 6) + 1;
   const defenderRoll = Math.floor(Math.random() * 6) + 1;
 
@@ -1165,16 +1198,14 @@ export function attackTerritory(
 
   const attackerWon = attackScore > defenseScore;
 
-  // Apply proportional casualties
   const applyCasualties = (pool: UnitCounts, lossFraction: number): UnitCounts => {
     const losses: UnitCounts = { ...EMPTY_UNITS };
-    for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
+    for (const k of UNIT_ORDER) {
       const count = pool[k];
       if (count <= 0) continue;
       let lost = Math.round(count * lossFraction);
       if (lossFraction >= 0.4 && lost === 0 && count > 0) lost = 1;
-      lost = Math.min(count, lost);
-      losses[k] = lost;
+      losses[k] = Math.min(count, lost);
     }
     return losses;
   };
@@ -1190,9 +1221,8 @@ export function attackTerritory(
   const attackerLosses = applyCasualties(commitUnits, atkRatio);
   const defenderLosses = applyCasualties(dst.units, defRatio);
 
-  // Deduct losses from origin and defender garrison
   const survivingCommit: UnitCounts = { ...EMPTY_UNITS };
-  for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
+  for (const k of UNIT_ORDER) {
     src.units[k] -= attackerLosses[k];
     dst.units[k] -= defenderLosses[k];
     survivingCommit[k] = commitUnits[k] - attackerLosses[k];
@@ -1201,14 +1231,13 @@ export function attackTerritory(
   let territoryCaptured = false;
   if (attackerWon && totalUnits(dst.units) === 0 && totalUnits(survivingCommit) > 0) {
     territoryCaptured = true;
-    // Move surviving attackers from origin into conquered territory
-    for (const k of ['infantry', 'tank', 'artillery', 'drone'] as UnitType[]) {
+    for (const k of UNIT_ORDER) {
       src.units[k] -= survivingCommit[k];
       dst.units[k] += survivingCommit[k];
     }
     dst.ownerId = playerId;
     dst.mortgaged = false;
-    if (dst.buildings.fort > 0) dst.buildings.fort -= 1; // Fort damaged in siege
+    if (dst.buildings.fort > 0) dst.buildings.fort -= 1;
   }
 
   current.attacksUsedThisTurn += 1;
@@ -1379,12 +1408,8 @@ export function createContract(
     createdAt: Date.now(),
   });
 
-  addLog(state, `${from.name} drafted contract "${payload.title || 'Bilateral Treaty'}" for ${to.name}.`, 'diplomacy', fromId(from));
+  addLog(state, `${from.name} drafted contract "${payload.title || 'Bilateral Treaty'}" for ${to.name}.`, 'diplomacy', from.id);
   return null;
-}
-
-function fromId(p: PlayerState): string {
-  return p.id;
 }
 
 export function respondContract(
@@ -1416,7 +1441,6 @@ export function respondContract(
     return null;
   }
 
-  // Validate upfront assets
   if (from.money < c.upfrontOfferCash || from.supplies < c.upfrontOfferSupplies) {
     return `${from.name} no longer has enough upfront funds/supplies.`;
   }
@@ -1430,7 +1454,6 @@ export function respondContract(
     if (state.properties[idx]?.ownerId !== to.id) return 'Requested property ownership changed.';
   }
 
-  // Execute upfront swap
   from.money = from.money - c.upfrontOfferCash + c.upfrontRequestCash;
   to.money = to.money - c.upfrontRequestCash + c.upfrontOfferCash;
   from.supplies = from.supplies - c.upfrontOfferSupplies + c.upfrontRequestSupplies;
@@ -1519,10 +1542,12 @@ export function playTacticalCard(
     }
 
     case 'conscript': {
-      if (targetTileIndex === undefined) return 'Select one of your territories to deploy Infantry.';
+      if (targetTileIndex === undefined) return 'Select a developed property to deploy Infantry.';
       const prop = state.properties[targetTileIndex];
       const tile = getBoardTiles(state.settings.mapId)[targetTileIndex];
       if (!prop || prop.ownerId !== player.id) return 'Selected territory does not belong to you.';
+      const check = getUnitUnlockStatus(tile, prop, 'infantry');
+      if (!check.unlocked) return check.reason || 'Property must have at least 1 House.';
       prop.units.infantry += eff.infantry;
       addLog(
         state,
@@ -1534,10 +1559,12 @@ export function playTacticalCard(
     }
 
     case 'armored_reinforcement': {
-      if (targetTileIndex === undefined) return 'Select one of your territories to deploy the Tank.';
+      if (targetTileIndex === undefined) return 'Select a property with Hotel + Military Base to deploy a Tank.';
       const prop = state.properties[targetTileIndex];
       const tile = getBoardTiles(state.settings.mapId)[targetTileIndex];
       if (!prop || prop.ownerId !== player.id) return 'Selected territory does not belong to you.';
+      const check = getUnitUnlockStatus(tile, prop, 'tank');
+      if (!check.unlocked) return check.reason || 'Requires Hotel + Military Base to deploy Tanks.';
       prop.units.tank += eff.tanks;
       player.nextAttackBonus += eff.attackBoost;
       addLog(
@@ -1613,6 +1640,10 @@ export function declareBankruptcy(state: GameState, playerId: string): string | 
   for (const [idxStr, prop] of Object.entries(state.properties)) {
     if (prop.ownerId !== playerId) continue;
     const tile = tiles[Number(idxStr)];
+    if (prop.buildings.houses > 0) {
+      player.money += prop.buildings.houses * Math.floor((tile?.houseCost ?? 100) / 2);
+      prop.buildings.houses = 0;
+    }
     if (prop.buildings.commercial > 0) {
       player.money += prop.buildings.commercial * Math.floor((tile?.commercialCost ?? 100) / 2);
       prop.buildings.commercial = 0;
@@ -1656,7 +1687,6 @@ export function declareBankruptcy(state: GameState, playerId: string): string | 
   player.hand = [];
   player.bankrupt = true;
 
-  // Clean up diplomacy involving bankrupt player
   state.alliances = state.alliances.filter((a) => a.playerAId !== playerId && a.playerBId !== playerId);
   for (const c of state.contracts) {
     if ((c.status === 'pending' || c.status === 'active') && (c.fromPlayerId === playerId || c.toPlayerId === playerId)) {
@@ -1680,27 +1710,53 @@ function processTurnStartIncomeAndTreaties(state: GameState, player: PlayerState
   const tiles = getBoardTiles(state.settings.mapId);
   let passiveCash = 0;
   let passiveSupplies = 0;
+  let maintenance = 0;
 
   for (const [idxStr, prop] of Object.entries(state.properties)) {
-    if (prop.ownerId !== player.id || prop.mortgaged) continue;
+    if (prop.ownerId !== player.id) continue;
+    maintenance += getUnitMaintenance(prop.units);
+    if (prop.mortgaged) continue;
     const tile = tiles[Number(idxStr)];
     if (prop.buildings.commercial > 0) passiveCash += prop.buildings.commercial * 15;
     if (prop.buildings.factory > 0) passiveSupplies += prop.buildings.factory * 25;
     if (tile?.type === 'utility') passiveSupplies += 10;
   }
 
-  if (passiveCash > 0 || passiveSupplies > 0) {
-    player.money += passiveCash;
-    player.supplies += passiveSupplies;
+  player.money += passiveCash;
+  player.supplies += passiveSupplies;
+
+  let disbanded = 0;
+  if (maintenance > 0) {
+    if (player.money >= maintenance) {
+      player.money -= maintenance;
+    } else {
+      // Pay what's possible, then disband units until upkeep is covered
+      let deficit = maintenance - player.money;
+      player.money = 0;
+      for (const prop of Object.values(state.properties)) {
+        if (prop.ownerId !== player.id || deficit <= 0) continue;
+        for (const k of [...UNIT_ORDER].reverse()) {
+          while (prop.units[k] > 0 && deficit > 0) {
+            prop.units[k] -= 1;
+            deficit -= UNIT_SPECS[k].maintenanceCost;
+            disbanded += 1;
+          }
+        }
+      }
+    }
+  }
+
+  if (passiveCash > 0 || passiveSupplies > 0 || maintenance > 0) {
     addLog(
       state,
-      `${player.name} collected production: +$${passiveCash}, +${passiveSupplies} Supplies.`,
-      'info',
+      `${player.name} upkeep & income: +$${passiveCash}, +${passiveSupplies}⚡, -$${maintenance} unit upkeep${
+        disbanded > 0 ? ` (${disbanded} units disbanded due to unpaid upkeep!)` : ''
+      }.`,
+      disbanded > 0 ? 'military' : 'info',
       player.id
     );
   }
 
-  // Execute recurring Contract tributes where player is payer or participant
   for (const c of state.contracts) {
     if (c.status !== 'active' || c.roundsRemaining <= 0) continue;
     if (c.fromPlayerId !== player.id) continue;
@@ -1746,11 +1802,9 @@ export function endTurn(state: GameState, force = false): string | null {
     guard++;
   }
 
-  // Round advanced if index wrapped past start
   if (nextIdx <= prevIdx) {
     state.roundNumber += 1;
 
-    // Decrement Ceasefires
     for (const cf of state.ceasefires) {
       cf.roundsRemaining -= 1;
     }
@@ -1760,7 +1814,6 @@ export function endTurn(state: GameState, force = false): string | null {
     }
     state.ceasefires = state.ceasefires.filter((c) => c.roundsRemaining > 0);
 
-    // Decrement Active Contracts
     for (const c of state.contracts) {
       if (c.status === 'active') {
         c.roundsRemaining -= 1;
