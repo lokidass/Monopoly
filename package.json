@@ -13,6 +13,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
     "canvas-confetti": "^1.9.4",
