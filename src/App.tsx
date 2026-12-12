@@ -55,7 +55,13 @@ const SERVER_URL = (import.meta.env.VITE_SERVER_URL || '').replace(/\/+$/, '');
 
 // Vercel mounts the Socket.IO function at /api/socket-io, so the socket path
 // becomes /api/socket-io/socket.io. Local dev and Render use the default path.
-const SOCKET_PATH = SERVER_URL ? '/socket.io' : __VERCEL__ ? '/api/socket-io/socket.io' : '/socket.io';
+const IS_VERCEL_HOST =
+  typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
+const SOCKET_PATH = SERVER_URL
+  ? '/socket.io'
+  : __VERCEL__ || IS_VERCEL_HOST
+    ? '/api/socket-io/socket.io'
+    : '/socket.io';
 
 export function App() {
   const [playerId] = useState<string>(() => getOrCreatePlayerId());
