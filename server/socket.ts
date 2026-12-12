@@ -596,6 +596,13 @@ function handleLeave(socket: Socket, io: Server, store: RoomStore): void {
         const room = await store.get(meta.roomCode);
         if (!room) return null;
 
+        const leaver = room.state.players.find((p) => p.id === meta.playerId);
+        // An older tab must not remove a player who has already reconnected
+        // through a newer session.
+        if (leaver?.sessionId && leaver.sessionId !== socket.id) {
+          return { deleted: false as const };
+        }
+
         if (room.state.phase === 'lobby') {
           room.state.players = room.state.players.filter((p) => p.id !== meta.playerId);
           if (room.state.players.filter((p) => !p.isBot).length === 0) {
@@ -611,10 +618,9 @@ function handleLeave(socket: Socket, io: Server, store: RoomStore): void {
           return { deleted: false as const };
         }
 
-        const player = room.state.players.find((p) => p.id === meta.playerId);
-        if (player) {
-          player.connected = false;
-          player.sessionId = undefined;
+        if (leaver) {
+          leaver.connected = false;
+          leaver.sessionId = undefined;
           await store.save(room);
           publishRoom(io, store, meta.roomCode, room);
         }
